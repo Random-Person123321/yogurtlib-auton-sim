@@ -31,7 +31,7 @@ function deg2rad(deg) {
 
 //Same as YogurtLib's helpers
 function rad2deg(r) {
-    return r * 180.0 / M_PI;
+    return r * 180.0 / Math.PI;
 }
 
 function wrapDeg(deg) {
@@ -40,7 +40,7 @@ function wrapDeg(deg) {
     return deg;
 }
 
-// Shortest signed angle from current to target, in [-180, 180).
+// Shortest signed angle from current to target, in [-180, 180].
 function angleDiffDeg(target, current) {
     return wrapDeg(target - current);
 }
@@ -218,7 +218,7 @@ function makeTurnToHeading(cmd) {
         if (step > Math.abs(error)) step = Math.abs(error);
         truePose.theta += step * Math.sign(error); // Update position of robot by direction of intended turn
         // theta is still kept unwrapped just like YogurtLib's internal state, but error is wrapped
-        if (Math.abs(error) < 1e-5) return true;
+        if (Math.abs(error) - step < 1e-5) return true;
         else return false;
     }
     
