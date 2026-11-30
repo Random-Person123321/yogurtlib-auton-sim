@@ -229,13 +229,30 @@ function makeTurnToHeading(cmd) {
 function makeTurnToPoint(cmd) {
     const timeOut = cmd.args.timeoutMs;
     const p = cmd.params || {}; // Javascript, fallback to empty if no params so there is no undefined behaviour
-    const dx = cmd.args - truePose.x, dy = cmd.args - truePose.y;
+    const dx = cmd.args.x - truePose.x, dy = cmd.args.y - truePose.y;
     
     let heading = rad2deg(Math.atan2(dy, dx));
     if (p.reversed) heading += 180.0; // if reversed, face backwards
-    
+
     return makeTurnToHeading({ args: { targetDeg: heading, timeOut } });
 }
+
+function makeDriveToPoint(cmd) {
+    const {x, y, turnTimeout, driveTimeout} = cmd.args; // Like the C++ constuction things: [x, y] = pair
+    const p = cmd.params || {}; // Params or empty
+    if (p.usePurePursuit !== false) {
+        console.warn("No pure pursuit"); // At least for now, way too complicated to transfer over
+    }
+    const sign = p.reversed ? -1 : 1;
+
+    return sequenceRunner([ // Passes lambdas over to sequenceRunner to build and run the functions at their appropriate times
+        () => makeTurnToPoint({ args: { x, y, timeoutMs: turnTimeout }, params: { reversed: p.reversed } }),
+        () => makeDriveStraight({ // Lambda takes no arguments but parameters are passed in to makes for the drive motions later on
+            args: { distanceInches: sign * Math.hypot(x - truePose.x, y - truePose.y), timeoutMs: driveTimeout }
+        })
+    ]);
+}
+
 // AVery essential function, has it own update that command runner can call, but it runs its own sequence of events for multiple connected motions
 function sequenceRunner(builders) { // Like those in the moveTo functions, command runner treats this as one "motion" and it handles its own sequences
     let i = 0;
