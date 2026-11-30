@@ -29,10 +29,20 @@ function deg2rad(deg) {
     return deg * Math.PI / 180;
 }
 
+//Same as YogurtLib's helpers
+function rad2deg(r) {
+    return r * 180.0 / M_PI;
+}
+
+function wrapDeg(deg) {
+    deg = (deg % 360 + 360) % 360; // Make sure it is positive remainder
+    if (deg > 180) deg -= 360; // Wrap to -180 to +180
+    return deg;
+}
+
 // Shortest signed angle from current to target, in [-180, 180).
 function angleDiffDeg(target, current) {
-    // TODO
-    return target - current;
+    return wrapDeg(target - current);
 }
 
 
@@ -202,18 +212,29 @@ function makeDriveStraight(cmd) {
 
 function makeTurnToHeading(cmd) {
     function update(dt) {
-        const error = cmd.args.targetDeg - truePose.theta;
+        const error = angleDiffDeg(cmd.args.targetDeg, truePose.theta); // Now uses wrap for shortest way around just like YogurtLib
 
         let step = TURN_SPEED * dt;
         if (step > Math.abs(error)) step = Math.abs(error);
         truePose.theta += step * Math.sign(error); // Update position of robot by direction of intended turn
-
+        // theta is still kept unwrapped just like YogurtLib's internal state, but error is wrapped
         if (Math.abs(error) < 1e-5) return true;
         else return false;
     }
     
 
     return { update : update };
+}
+
+function makeTurnToPoint(cmd) {
+    const timeOut = cmd.args.timeoutMs;
+    const p = cmd.params || {}; // Javascript, fallback to empty if no params so there is no undefined behaviour
+    const dx = cmd.args - truePose.x, dy = cmd.args - truePose.y;
+    
+    let heading = rad2deg(Math.atan2(dy, dx));
+    if (p.reversed) heading += 180.0; // if reversed, face backwards
+    
+    return makeTurnToHeading({ args: { targetDeg: heading, timeOut } });
 }
 
 function updateRunner(dt) {
