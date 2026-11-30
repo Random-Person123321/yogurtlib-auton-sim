@@ -253,6 +253,15 @@ function makeDriveToPoint(cmd) {
     ]);
 }
 
+function makeDriveToPose(cmd) {
+    const {x, y, headingDeg, turnTimeout, driveTimeout} = cmd.args; // Construction things again
+    // The lambdas only build their steps when they are called so coordinates are at the right time
+    return sequenceRunner([ // Build sequence to run, each layer would call its update functions and would only run current step
+        () => makeDriveToPoint({ args: { x, y, turnTimeout, driveTimeout }, params: cmd.params }),
+        () => makeTurnToHeading({ args: { targetDeg: headingDeg, timeoutMs: turnTimeout } }),
+    ]);
+}
+
 // AVery essential function, has it own update that command runner can call, but it runs its own sequence of events for multiple connected motions
 function sequenceRunner(builders) { // Like those in the moveTo functions, command runner treats this as one "motion" and it handles its own sequences
     let i = 0;
