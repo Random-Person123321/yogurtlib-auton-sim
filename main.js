@@ -236,6 +236,23 @@ function makeTurnToPoint(cmd) {
     
     return makeTurnToHeading({ args: { targetDeg: heading, timeOut } });
 }
+// AVery essential function, has it own update that command runner can call, but it runs its own sequence of events for multiple connected motions
+function sequenceRunner(builders) { // Like those in the moveTo functions, command runner treats this as one "motion" and it handles its own sequences
+    let i = 0;
+    let current = null; // Current motion that is running, this is to ensure that when a motion is built and ready to run, 
+                        // it is taking the correct coordinate from the right point in time right before it starts instead of all at the start
+
+    function update(dt) {
+        if (current === null) { // Not started or done the motions
+            if (i >= builders.length) return true; // all done
+            current = builders[i++](); // Move on to the next motion
+        }
+        if (current.update(dt)) current = null; // Current running motion is done, complete or move on; this rums each motion's "update" function
+        return current === null && i >= builders.length; // If no motion is running and we are past the last motion, return true
+    }
+
+    return { update: update };
+}
 
 function updateRunner(dt) {
     if (activeMotion == null && commandIndex < route.length) {
