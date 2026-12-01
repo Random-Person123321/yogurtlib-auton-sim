@@ -161,6 +161,9 @@ const route = [
     { fn: "turnToHeading", args: { targetDeg: 0, timeoutMs: 1000 },       params: {}, async: false },
     { fn: "driveStraight", args: { distanceInches: 48, timeoutMs: 2000 }, params: {}, async: false },
     { fn: "turnToHeading", args: { targetDeg: -90, timeoutMs: 1000 },     params: {}, async: false },
+    { fn: "turnToPoint",  args: { x: 48, y: 48, timeoutMs: 1000 }, params: {}, async: false },
+    { fn: "driveToPoint", args: { x: 48, y: -48, turnTimeout: 1000, driveTimeout: 2000 }, params: { usePurePursuit: false }, async: false },
+    { fn: "driveToPose",  args: { x: 0, y: 0, headingDeg: 90, turnTimeout: 1000, driveTimeout: 2000 }, params: { usePurePursuit: false, reversed: true }, async: false },
 ];
 
 
@@ -230,14 +233,14 @@ function makeTurnToHeading(cmd) {
 }
 
 function makeTurnToPoint(cmd) {
-    const timeOut = cmd.args.timeoutMs;
+    const timeOutMs = cmd.args.timeoutMs;
     const p = cmd.params || {}; // Javascript, fallback to empty if no params so there is no undefined behaviour
     const dx = cmd.args.x - truePose.x, dy = cmd.args.y - truePose.y;
     
     let heading = rad2deg(Math.atan2(dy, dx));
     if (p.reversed) heading += 180.0; // if reversed, face backwards
 
-    return makeTurnToHeading({ args: { targetDeg: heading, timeOut } });
+    return makeTurnToHeading({ args: { targetDeg: heading, timeOutMs } });
 }
 
 function makeDriveToPoint(cmd) {
