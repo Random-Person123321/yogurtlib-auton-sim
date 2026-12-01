@@ -6,6 +6,8 @@ A browser simulator for testing YogurtLib autonomous routines off the robot, and
 
 Open `index.html` in a browser. There is no need to build or install anything.
 
+Also deployed at: https://random-person123321.github.io/yogurtlib-auton-sim/
+
 ## Conventions
 
 Same as YogurtLib: 
