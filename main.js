@@ -179,6 +179,9 @@ function startMotion(cmd) {
     switch (cmd.fn) {
         case "driveStraight": return makeDriveStraight(cmd);
         case "turnToHeading": return makeTurnToHeading(cmd);
+        case "turnToPoint":   return makeTurnToPoint(cmd);
+        case "driveToPoint":  return makeDriveToPoint(cmd);
+        case "driveToPose":   return makeDriveToPose(cmd);
         default:
         console.warn("Unsupported command: " + cmd.fn);
         return null;
@@ -282,12 +285,11 @@ function sequenceRunner(builders) { // Like those in the moveTo functions, comma
 
 function updateRunner(dt) {
     if (activeMotion == null && commandIndex < route.length) {
-      activeMotion = startMotion(route[commandIndex++]); // Hoping the ++ works the same as it does in Cpp
+        activeMotion = startMotion(route[commandIndex++]); // Hoping the ++ works the same as it does in Cpp
     }
     else if (activeMotion != null) {
-      let done = activeMotion.update(dt);
-      if (done) activeMotion = null;
-
+        let done = activeMotion.update(dt);
+        if (done) activeMotion = null;
     }
 }
 
@@ -344,19 +346,19 @@ function updatePanel() {
 
 const playBtn = document.getElementById("playBtn");
 playBtn.addEventListener("click", () => {
-        playing = !playing;
-        playBtn.textContent = playing ? "Pause" : "Play";
+    playing = !playing;
+    playBtn.textContent = playing ? "Pause" : "Play";
 });
 
 document.getElementById("resetBtn").addEventListener("click", () => {
-        resetSim();
-        playing = false;
-        playBtn.textContent = "Play";
+    resetSim();
+    playing = false;
+    playBtn.textContent = "Play";
 });
 
 document.getElementById("speedSlider").addEventListener("input", (e) => {
-        speedMultiplier = Number(e.target.value);
-        document.getElementById("speedLabel").textContent = speedMultiplier + "x";
+    speedMultiplier = Number(e.target.value);
+    document.getElementById("speedLabel").textContent = speedMultiplier + "x";
 });
 
 resetSim();
