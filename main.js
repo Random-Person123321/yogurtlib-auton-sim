@@ -166,6 +166,46 @@ const route = [
     { fn: "driveToPose",  args: { x: 0, y: 0, headingDeg: 90, turnTimeout: 1000, driveTimeout: 2000 }, params: { usePurePursuit: false, reversed: true }, async: false },
 ];
 
+// -------------------------------------------------------------------------------------------
+// Drive model: tank drive with simple voltage control(comments to keep consistent :sob:)
+// -------------------------------------------------------------------------------------------
+
+const TRACK_WIDTH = 12; // in
+const MAX_WHEEL_SPEED = 60; // in/s at full speed
+const MOTOR_LAG = 0.1; // s, motor lag
+
+const MAX_VOLT = 12000; // mV, max voltage for VEX
+
+const voltage = { left: 0, right: 0 }; // commands sent to the motors (setVoltage())
+const wheels = { left: 0, right: 0 }; // "actual" wheel speeds (in/s)
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function setVoltage(left, right) { // Like function in YL
+    voltage.left = clamp(left, -MAX_VOLT, MAX_VOLT);
+    voltage.right = clamp(right, -MAX_VOLT, MAX_VOLT);
+}
+
+function updatePose(dt) {
+    const alpha = 1 - Math.exp(-dt / MOTOR_LAG); // Exponential factor, mimics motor acceleration from motor lag
+
+    for (const side of ["left", "right"]) { // auto side : ["left", "right"]
+        let targetSpeed = voltage[side] / MAX_VOLT * MAX_WHEEL_SPEED;
+        wheels[side] += (targetSpeed - wheels[side]) * alpha; // Slowly speed up motors to target speed
+    }
+
+    const v = (wheels.left + wheels.right) / 2; //in/s
+    const turn = (wheels.right - wheels.left) / TRACK_WIDTH; // Turn rate, rad/s
+
+    // Same update math as YogurtLib's odomLoop
+    const dTheta = turn * dt;
+    const mid = deg2rad(truePose.theta) + dTheta / 2;
+    truePose.x += v * dt * Math.cos(mid); // Update to field convention using heading
+    truePose.y += v * dt * Math.sin(mid);
+    truePose.theta += rad2deg(dTheta); // internally unwrapped
+}
 
 // ---------------------------------------------------------------------------
 // Motions (kinematic, no physics yet)
@@ -310,7 +350,14 @@ function resetSim() {
     Object.assign(believedPose, START_POSE);
     commandIndex = 0;
     activeMotion = null;
+
+    setVoltage(0, 0);
+    wheels.left = wheels.right = 0;
+    bufferTime = 0;
 }
+
+const TICK = 0.01; //s per frame
+let bufferTime = 0; // For the same constant refresh rate on differnt screen/browser refresh rates
 
 function frame(now) {
     if (lastTime === null) lastTime = now;
@@ -318,8 +365,13 @@ function frame(now) {
     lastTime = now;
 
     if (playing) {
-        updateRunner(dt);
-        Object.assign(believedPose, truePose); // no noise yet
+        bufferTime += dt;
+        while (bufferTime >= TICK) {
+            updateRunner(TICK);
+            updatePose(TICK);
+            Object.assign(believedPose, truePose); // no noise yet
+            bufferTime -= TICK;
+        }
     }
 
     drawField();
