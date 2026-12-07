@@ -214,6 +214,9 @@ function updatePose(dt) {
 const DRIVE_SPEED = 40;  // in/s
 const TURN_SPEED = 180;  // deg/s
 
+const driveSettings = { kp: 600, ks: 900, errTol: 0.5, velTol: 1.0 };
+const turnSettings  = { kp: 120, ks: 1100, errTol: 1.0, velTol: 5 };
+
 let commandIndex = 0;
 let activeMotion = null;
 
@@ -237,21 +240,32 @@ function makeDriveStraight(cmd) {
     const theta = deg2rad(truePose.theta); // Current robot heading in radians
     const targetX = truePose.x + distance * Math.cos(theta); // Same code that converts robot pose to field convention
     const targetY = truePose.y + distance * Math.sin(theta);
+    const timeOutMs = cmd.args.timeoutMs;
+    let elapsedMs = 0;
 
     function update(dt) {
         let dx = targetX - truePose.x, dy = targetY - truePose.y;
-        let dist = Math.hypot(dx, dy);
+        elapsedMs += dt * 1000;
 
-        if (dist < 1e-5) { // 0.00001
-            return true; // Done
+        const distErr = dx * Math.cos(theta) + dy * Math.sin(theta); // Signed error along the heading
+        const speed = (wheels.left + wheels.right) / 2; // current speed
+        if (Math.abs(distErr) < driveSettings.errTol && Math.abs(speed) < driveSettings.velTol) {
+            setVoltage(0, 0);
+            console.log("drivesStraight settled.");
+            return true; // If we are within the error and speed tolerance, we are done
         }
-        let step = Math.min(dist, DRIVE_SPEED * dt); // cap to dist to not overshoot target
-        truePose.x += step * dx / dist;
-        truePose.y += step * dy / dist; // Adds up to step amount of mvmt in both axis
-        if (dist - step < 1e-5) {
-            return true; // If after this move we have arrived or not
+        if (elapsedMs > timeOutMs) {
+            setVoltage(0, 0);
+            console.warn("driveStraight timeout.");
+            return true; // Exit
         }
-        else return false; // Explicit return to tell compiler
+
+        let drive = driveSettings.kp * distErr;
+        if (Math.abs(distErr) > driveSettings.errTol) drive += Math.sign(distErr) * driveSettings.ks; // Ks constant feedforward
+        
+        drive = clamp(drive, -MAX_VOLT, MAX_VOLT);
+        setVoltage(drive, drive); // Set both sides to move
+        return false;
     }
     return { update: update }; // Pass the function itself back without calling it
 }
