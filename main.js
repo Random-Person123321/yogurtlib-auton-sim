@@ -65,7 +65,7 @@ function inchesToPixels(inches) {
 function drawDot(x, y, color) {
     const { px, py } = fieldToCanvas(x, y);
     ctx.fillStyle = color;
-    ctx.beginPath();
+    ctx.beginPath(); // Begin path to not let js redraw everything
     ctx.arc(px, py, 5, 0, Math.PI * 2);
     ctx.fill();
 }
@@ -84,7 +84,7 @@ function drawField() { // Draws the grids onto the fields
         // Draws vertical line connecting top to bottom
         const top = fieldToCanvas(v, half);
         const bottom = fieldToCanvas(v, -half);
-        ctx.beginPath();
+        ctx.beginPath(); // Begin path to not let js redraw everything
         ctx.moveTo(top.px, top.py);
         ctx.lineTo(bottom.px, bottom.py);
         ctx.stroke();
@@ -117,8 +117,10 @@ function drawRobot(pose, style) {
                       toCanvas(halfL, halfW), 
                       toCanvas(-halfL, halfW), 
                       toCanvas(-halfL, -halfW) ];
-    ctx.beginPath();
+                
+    ctx.beginPath(); // Begin path to not let js redraw everything
     ctx.moveTo(corners[0].px, corners[0].py); // Move to the first corner
+
     for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].px, corners[i].py); // Joins
     ctx.closePath(); // Closes
 
@@ -271,19 +273,34 @@ function makeDriveStraight(cmd) {
 }
 
 function makeTurnToHeading(cmd) {
+    const timeoutMs = cmd.args.timeoutMs;
+    let elapsedMs = 0;
+
     function update(dt) {
-        const error = angleDiffDeg(cmd.args.targetDeg, truePose.theta); // Now uses wrap for shortest way around just like YogurtLib
+        elapsedMs += dt * 1000;
 
-        let step = TURN_SPEED * dt;
-        if (step > Math.abs(error)) step = Math.abs(error);
-        truePose.theta += step * Math.sign(error); // Update position of robot by direction of intended turn
-        // theta is still kept unwrapped just like YogurtLib's internal state, but error is wrapped
-        if (Math.abs(error) - step < 1e-5) return true;
-        else return false;
+        const error = angleDiffDeg(cmd.args.targetDeg, truePose.theta); // angleDiffDeg returns the wrapped short way around
+        const turnRate = rad2deg((wheels.right - wheels.left) / TRACK_WIDTH); // deg/s
+
+        if (Math.abs(error) < turnSettings.errTol && Math.abs(turnRate) < turnSettings.velTol) { // exit tolerances
+            setVoltage(0, 0);
+            console.log("turnToHeading settled.");
+            return true;
+        }
+        if (elapsedMs > timeoutMs) { //timeout
+            setVoltage(0, 0);
+            console.warn("turnToHeading timeout.");
+            return true;
+        }
+
+        let out = turnSettings.kp * error;
+        if (Math.abs(error) > turnSettings.errTol) out += Math.sign(error) * turnSettings.ks; // like turnKs, feedforward against "friction"
+        
+        out = clamp(out, -MAX_VOLT, MAX_VOLT);
+        setVoltage(-out, out);
+        return false;
     }
-    
-
-    return { update : update };
+    return { update: update };
 }
 
 function makeTurnToPoint(cmd) {
@@ -350,6 +367,34 @@ function updateRunner(dt) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Draw trail
+// ---------------------------------------------------------------------------
+
+const trueTrail = [];
+const believedTrail = [];
+const trailMinStep = 0.5; // in
+
+function recordTrail(trail, pose) {
+    const last = trail[trail.length - 1];
+    if (trail.length == 0 || Math.hypot(pose.x - last.x, pose.y - last.y) >= trailMinStep) { // When nothing is stored in the trail yet or when we have moved the minimum amount of distance
+        trail.push({ x: pose.x, y: pose.y }); // passes in raw values instead of copying the object
+    }
+}
+
+function drawTrail(trail, color) { // Draws out the trail with ctx like we do with robot
+    if (trail.length < 2) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); // Begin path to not let js redraw everything
+    const first = fieldToCanvas(trail[0].x, trail[0].y);
+    ctx.moveTo(first.px, first.py); // Start path at first coordinate
+    for (let i = 1; i < trail.length; i++) { // Draw to each point
+        const pt = fieldToCanvas(trail[i].x, trail[i].y); // converts to canvas pixels like above
+        ctx.lineTo(pt.px, pt.py);
+    }
+    ctx.stroke();
+}
 
 // ---------------------------------------------------------------------------
 // Main loop
@@ -362,6 +407,8 @@ let lastTime = null;
 function resetSim() {
     Object.assign(truePose, START_POSE);
     Object.assign(believedPose, START_POSE);
+    trueTrail.length = 0; // Clears on a global scale in place as opposed to pointing towards a new array []
+    believedTrail.length = 0;
     commandIndex = 0;
     activeMotion = null;
 
@@ -384,11 +431,16 @@ function frame(now) {
             updateRunner(TICK);
             updatePose(TICK);
             Object.assign(believedPose, truePose); // no noise yet
+            recordTrail(trueTrail, truePose); // each tick frame, record the position of the poses for trail to draw back
+            recordTrail(believedTrail, believedPose)
             bufferTime -= TICK;
         }
     }
 
     drawField();
+    // Temp: Looks gray as noise isn't added yet, seperately draws their colour correctly
+    drawTrail(believedTrail, "#8ab4f880"); // Draws trails under robot
+    drawTrail(trueTrail, "#f5c54280"); // Same colour, more transparent
     drawRobot(believedPose, "ghost");
     drawRobot(truePose, "solid");
     updatePanel();
