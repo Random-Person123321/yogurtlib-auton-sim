@@ -214,10 +214,10 @@ function updatePose(dt) {
 // ---------------------------------------------------------------------------
 
 const DRIVE_SPEED = 40;  // in/s
-const TURN_SPEED = 180;  // deg/s
+const TURN_SPEED  = 180;  // deg/s
 
-const driveSettings = { kp: 600, ks: 900, errTol: 0.5, velTol: 1.0 };
-const turnSettings  = { kp: 120, ks: 1100, errTol: 1.0, velTol: 5 };
+const driveSettings = { kp: 600, kd: 25, ks: 900, errTol: 0.5, velTol: 1.0 };
+const turnSettings  = { kp: 120, kd: 10, ks: 1100, errTol: 1.0, velTol: 5 };
 
 let commandIndex = 0;
 let activeMotion = null;
@@ -244,6 +244,7 @@ function makeDriveStraight(cmd) {
     const targetY = truePose.y + distance * Math.sin(theta);
     const timeOutMs = cmd.args.timeoutMs;
     let elapsedMs = 0;
+    let prevErr = null;
 
     function update(dt) {
         let dx = targetX - truePose.x, dy = targetY - truePose.y;
@@ -262,7 +263,10 @@ function makeDriveStraight(cmd) {
             return true; // Exit
         }
 
-        let drive = driveSettings.kp * distErr;
+        const dErr = prevErr === null ? 0 : (prevErr - distErr) / dt;
+        prevErr = distErr;
+        let drive = driveSettings.kp * distErr - driveSettings.kd * dErr;
+        
         if (Math.abs(distErr) > driveSettings.errTol) drive += Math.sign(distErr) * driveSettings.ks; // Ks constant feedforward
         
         drive = clamp(drive, -MAX_VOLT, MAX_VOLT);
@@ -275,6 +279,7 @@ function makeDriveStraight(cmd) {
 function makeTurnToHeading(cmd) {
     const timeoutMs = cmd.args.timeoutMs;
     let elapsedMs = 0;
+    let prevErr = null;
 
     function update(dt) {
         elapsedMs += dt * 1000;
@@ -293,7 +298,10 @@ function makeTurnToHeading(cmd) {
             return true;
         }
 
-        let out = turnSettings.kp * error;
+        const dErr = prevErr === null ? 0 : (prevErr - error) / dt; // calculate the change in error for d term over time period ()
+        prevErr = error;
+
+        let out = turnSettings.kp * error - turnSettings.kd * dErr;
         if (Math.abs(error) > turnSettings.errTol) out += Math.sign(error) * turnSettings.ks; // like turnKs, feedforward against "friction"
         
         out = clamp(out, -MAX_VOLT, MAX_VOLT);
