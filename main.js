@@ -362,7 +362,7 @@ function makeDriveToPose(cmd) {
     ]);
 }
 
-// AVery essential function, has it own update that command runner can call, but it runs its own sequence of events for multiple connected motions
+// Every essential function has it own update that command runner can call, but it runs its own sequence of events for multiple connected motions
 function sequenceRunner(builders) { // Like those in the moveTo functions, command runner treats this as one "motion" and it handles its own sequences
     let i = 0;
     let current = null; // Current motion that is running, this is to ensure that when a motion is built and ready to run, 
