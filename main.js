@@ -216,7 +216,7 @@ function updatePose(dt) {
 const DRIVE_SPEED = 40;  // in/s
 const TURN_SPEED  = 180;  // deg/s
 
-const driveSettings = { kp: 600, kd: 25, ks: 900, errTol: 0.5, velTol: 1.0 };
+const driveSettings = { kp: 600, kd: 25, ks: 900, errTol: 0.5, velTol: 1.0, headingKp: 150};
 const turnSettings  = { kp: 120, kd: 10, ks: 1100, errTol: 1.0, velTol: 5 };
 
 let commandIndex = 0;
@@ -239,7 +239,9 @@ function startMotion(cmd) {
 function makeDriveStraight(cmd) {
     const distance = cmd.args.distanceInches; // Distance, loaded from the start motion commands which is
                                               // taken from the path configs(route)
-    const theta = deg2rad(truePose.theta); // Current robot heading in radians
+    const startHeading = truePose.theta; // Current robot heading in degrees, recorded for driveStraight
+    const theta = deg2rad(startHeading); // Current robot heading in radians
+    
     const targetX = truePose.x + distance * Math.cos(theta); // Same code that converts robot pose to field convention
     const targetY = truePose.y + distance * Math.sin(theta);
     const timeOutMs = cmd.args.timeoutMs;
@@ -265,12 +267,25 @@ function makeDriveStraight(cmd) {
 
         const dErr = prevErr === null ? 0 : (prevErr - distErr) / dt;
         prevErr = distErr;
+
         let drive = driveSettings.kp * distErr - driveSettings.kd * dErr;
-        
         if (Math.abs(distErr) > driveSettings.errTol) drive += Math.sign(distErr) * driveSettings.ks; // Ks constant feedforward
-        
         drive = clamp(drive, -MAX_VOLT, MAX_VOLT);
-        setVoltage(drive, drive); // Set both sides to move
+
+        const headingErr = angleDiffDeg(startHeading, truePose.theta);
+        let turn = driveSettings.headingKp * headingErr;
+
+        // Compute left vs right voltage
+        let left = drive - turn, right = drive + turn; 
+
+        // Desaturation so turn takes priority to ensure correct heading
+        let m = Math.max(Math.abs(left), Math.abs(right));
+        if (m > MAX_VOLT) { // If one is greater than maxmum allowed, desaturate
+            left *= MAX_VOLT / m;
+            right *= MAX_VOLT / m;
+        }
+        
+        setVoltage(left, right); // Set both sides to move
         return false;
     }
     return { update: update }; // Pass the function itself back without calling it
@@ -319,7 +334,7 @@ function makeTurnToPoint(cmd) {
     let heading = rad2deg(Math.atan2(dy, dx));
     if (p.reversed) heading += 180.0; // if reversed, face backwards
 
-    return makeTurnToHeading({ args: { targetDeg: heading, timeOutMs } });
+    return makeTurnToHeading({ args: { targetDeg: heading, timeoutMs: timeOutMs } });
 }
 
 function makeDriveToPoint(cmd) {
