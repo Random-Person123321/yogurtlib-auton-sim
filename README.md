@@ -23,6 +23,8 @@ My only JavaScript experience before was a Grade 10 programming class, so I used
 - **Everything after is mine**: the code logic to draw, coordinate transform, field and robot drawing, motions, command runner, and later the simulation and MCL logic.
 - **Tutoring:** I ask Claude to explain JavaScript syntax and canvas drawing when I don't understand them, and to check my logic after I've written it. The commit history shows where my code starts.
 
+> Note: the scrap/ folder is work done in a different Compiler/Project environment(Clion, testing/writing with C++ first), and is copied over so progress is tracked and is reviewable.
+
 ## Roadmap
 
 1. Kinematic sim: the robot runs a list of commands named after the real `Drivetrain` functions.
